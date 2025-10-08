@@ -8,6 +8,8 @@ from langchain.llms.base import LLM
 from typing import Optional, List
 from google import genai
 from google.genai import types
+from langchain.chains import ConversationalRetrievalChain
+from memory import MongoConversationMemory
 
 # ✅ Wrapper pour la nouvelle API google-genai
 class GeminiGenAI(LLM):
@@ -15,14 +17,14 @@ class GeminiGenAI(LLM):
     
     model_name: str = "gemini-2.0-flash-exp"
     temperature: float = 0.3
-    client: object = None  # ✅ Déclaration de l'attribut pour Pydantic
+    client: object = None
     
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not api_key:
             raise ValueError("GEMINI_API_KEY ou GOOGLE_API_KEY non défini")
-        # Utiliser object.__setattr__ pour contourner Pydantic
+        
         object.__setattr__(self, 'client', genai.Client(api_key=api_key))
     
     @property
@@ -117,36 +119,18 @@ def build_rag():
     print("✅ Pipeline RAG prêt!\n")
     return qa_chain
 
-if __name__ == "__main__":
-    # Vérifier la clé API
-    if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
-        print("⚠️ Variable d'environnement manquante!")
-        print("Définissez GEMINI_API_KEY ou GOOGLE_API_KEY\n")
-        
-        api_key = input("Entrez votre clé API (ou Entrée pour quitter): ")
-        if api_key:
-            os.environ["GEMINI_API_KEY"] = api_key
-        else:
-            exit(1)
-    
-    qa = build_rag()
-    
-    if qa:
-        print("=" * 70)
-        #query = "What are the sustainability goals of GreenLogistics?"
-        query = "Is it possible to have the Jacket F?"
-        print(f"❓ Question: {query}\n")
-        
-        try:
-            response = qa({"query": query})
-            
-            print("💡 Réponse:")
-            print(response["result"])
-            
-            print("\n" + "=" * 70)
-            print("📄 Sources utilisées:")
-            for i, doc in enumerate(response["source_documents"], 1):
-                print(f"\n[Source {i}]")
-                print(doc.page_content[:200] + "...")
-        except Exception as e:
-            print(f"❌ Erreur lors de la génération: {e}")
+def build_rag_with_memory(session_id: str):
+    print("🔄 Chargement du pipeline RAG avec mémoire...")
+
+    # 🔁 Reutilise ton code précédent (documents, embeddings, retriever)
+    qa_chain = build_rag()
+    memory = MongoConversationMemory(session_id=session_id)
+
+    conversational_chain = ConversationalRetrievalChain.from_llm(
+        llm=qa_chain.combine_documents_chain.llm,
+        retriever=qa_chain.retriever,
+        memory=memory,
+        return_source_documents=True
+    )
+
+    return conversational_chain, memory
