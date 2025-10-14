@@ -5,15 +5,15 @@ from rag_pipeline import build_rag
 app = Flask(__name__)
 CORS(app)
 
-qa_chain = None
+rag_system = None
 
 @app.before_request
 def initialize():
-    global qa_chain
-    if qa_chain is None:
+    global rag_system
+    if rag_system is None:
         print("Initializing RAG pipeline...")
-        qa_chain = build_rag()
-        if qa_chain:
+        rag_system = build_rag()
+        if rag_system:
             print("RAG pipeline ready!")
         else:
             print("Failed to initialize RAG pipeline")
@@ -27,10 +27,10 @@ def chat():
         if not query:
             return jsonify({'error': 'Message is required'}), 400
         
-        if qa_chain is None:
+        if rag_system is None:
             return jsonify({'error': 'RAG system not initialized'}), 500
         
-        response = qa_chain({"query": query})
+        response = rag_system.query(query)
         
         sources = []
         for doc in response.get("source_documents", []):
@@ -41,17 +41,19 @@ def chat():
         
         return jsonify({
             'response': response["result"],
-            'sources': sources
+            'sources': sources,
+            'type': response.get("type", "unknown")  
         })
     
     except Exception as e:
+        print(f"Error in chat endpoint: {e}")
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/health', methods=['GET'])
 def health():
     return jsonify({
         'status': 'ok',
-        'rag_initialized': qa_chain is not None
+        'rag_initialized': rag_system is not None
     })
 
 if __name__ == '__main__':
